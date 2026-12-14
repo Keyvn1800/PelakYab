@@ -148,6 +148,59 @@ jobs:
               print("Selectable Esri/OSM basemaps injected.")
           PY
 
+      - name: Make place selection and current location jump to map center
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          html = Path(os.environ["PROJECT_DIR"]) / "app/src/main/assets/index.html"
+          source = html.read_text(encoding="utf-8")
+          marker = "</body>"
+          if marker not in source:
+              raise SystemExit("HTML body closing tag not found")
+          if "pelakyab-fast-center" not in source:
+              script = r"""
+          <script id="pelakyab-fast-center">
+          (function(){
+            function centerOn(lat,lon){
+              if(typeof map==='undefined' || !map || !map.setView) return;
+              const point=[Number(lat),Number(lon)];
+              if(!Number.isFinite(point[0]) || !Number.isFinite(point[1])) return;
+              map.setView(point,17,{animate:true,duration:0.55});
+            }
+            // Wrap the app's shared position updater so search and GPS both recenter the map.
+            function attach(){
+              if(typeof window.updatePosition==='function' && !window.updatePosition.__pelakyabWrapped){
+                const original=window.updatePosition;
+                const wrapped=function(lat,lon){
+                  const result=original.apply(this,arguments);
+                  centerOn(lat,lon);
+                  return result;
+                };
+                wrapped.__pelakyabWrapped=true;
+                window.updatePosition=wrapped;
+                return true;
+              }
+              return false;
+            }
+            if(!attach()){
+              let tries=0;
+              const timer=setInterval(function(){
+                tries++;
+                if(attach() || tries>40) clearInterval(timer);
+              },100);
+            }
+          })();
+          </script>
+          """
+              source = source.replace(marker, script + "\\n" + marker, 1)
+              html.write_text(source, encoding="utf-8")
+              print("Fast recentering after search/GPS position updates added.")
+          else:
+              print("Fast recentering patch already exists.")
+          PY
+
       - name: Build APK
         run: |
           set -e

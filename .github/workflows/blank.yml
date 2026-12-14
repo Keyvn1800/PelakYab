@@ -39,44 +39,8 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Android project: $PROJECT_DIR"
 
-      - name: Apply selected PelakYab launcher icon (option 1)
-        run: |
-          python3 - <<'PY'
-          import os, re, base64
-          from pathlib import Path
-          root = Path(os.environ["PROJECT_DIR"])
-          icon = base64.b64decode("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")
-          res = root / "app/src/main/res"
-          res.mkdir(parents=True, exist_ok=True)
-          for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
-              folder = res / ("mipmap-" + density)
-              folder.mkdir(parents=True, exist_ok=True)
-              for old in folder.glob("ic_launcher.*"):
-                  old.unlink()
-              (folder / "ic_launcher.jpg").write_bytes(icon)
-          # Remove adaptive XML overrides so the selected artwork is used on Android 8+ too.
-          for folder in res.glob("mipmap-anydpi-v*/"):
-              for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
-                  target = folder / name
-                  if target.exists():
-                      target.unlink()
-          manifest = root / "app/src/main/AndroidManifest.xml"
-          if not manifest.exists():
-              candidates = list(root.glob("**/src/main/AndroidManifest.xml"))
-              if not candidates:
-                  raise SystemExit("AndroidManifest.xml not found")
-              manifest = candidates[0]
-          xml = manifest.read_text(encoding="utf-8")
-          xml, n1 = re.subn(r'android:icon\s*=\s*"[^"]+"', 'android:icon="@mipmap/ic_launcher"', xml, count=1)
-          xml, n2 = re.subn(r'android:roundIcon\s*=\s*"[^"]+"', 'android:roundIcon="@mipmap/ic_launcher"', xml, count=1)
-          if not n1:
-              xml = re.sub(r'<application\b', '<application android:icon="@mipmap/ic_launcher"', xml, count=1)
-          manifest.write_text(xml, encoding="utf-8")
-          assert (res / "mipmap-mdpi/ic_launcher.jpg").exists()
-          assert 'android:icon="@mipmap/ic_launcher"' in xml
-          print("Selected option 1 launcher icon installed.")
-          PY
-
+      - name: Keep existing launcher icon unchanged
+        run: echo "Launcher icon intentionally left unchanged for this build."
       - name: Restrict address search to Ilam province
         run: |
           python3 - <<'PY'
@@ -394,26 +358,22 @@ jobs:
               print(m.group(0)[:600].replace('\\n',' ')[:600])
           print('--- END DIAGNOSTIC ---')
           PY
-      - name: Finalize single-screen layout, cadastral fields and launcher icon
+      - name: Finalize single-screen layout and cadastral fields
         run: |
           set -e
-          python3 -m pip install --break-system-packages --quiet pillow
           python3 - <<'PY'
-          import os,re
+          import os
           from pathlib import Path
-          from PIL import Image, ImageFile
-          ImageFile.LOAD_TRUNCATED_IMAGES = True
           root=Path(os.environ['PROJECT_DIR'])
           html=root/'app/src/main/assets/index.html'
           s=html.read_text(encoding='utf-8')
-          # The original app panel is the single source of search controls. Dock it below the map.
           css=r"""
           <style id="pelakyab-single-screen-layout">
           html,body{height:100%;min-height:100%;margin:0;overflow:hidden}
           main{height:100dvh!important;min-height:100dvh!important;padding:0!important;margin:0!important;display:block!important}
-          .mapbox{position:fixed!important;inset:0 0 0 0!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;z-index:1!important}
+          .mapbox{position:fixed!important;inset:0!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;z-index:1!important}
           .maphead,.mapbox>.coords,footer{display:none!important}
-          #map{position:absolute!important;inset:0 0 0 0!important;width:100%!important;height:100%!important;min-height:0!important}
+          #map{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important}
           .panel{position:fixed!important;z-index:2147483000!important;left:8px!important;right:8px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;top:auto!important;width:auto!important;max-width:620px!important;max-height:43dvh!important;overflow-y:auto!important;margin:0 auto!important;padding:10px!important;border-radius:16px!important;background:rgba(255,255,255,.97)!important;box-shadow:0 4px 20px #0004!important}
           #pelakyab-unified-search,#pelakyab-search-results{display:none!important}
           .panel .help{display:none!important}
@@ -428,7 +388,7 @@ jobs:
           </style>
           """
           if 'pelakyab-single-screen-layout' not in s:
-              s=s.replace('</head>',css+'\n</head>',1)
+              s=s.replace('</head>',css+'\\n</head>',1)
           parcel=r"""
           <div id="pelakyab-parcel-fields">
             <label>کد استان<input id="parcel-province" inputmode="numeric" placeholder="کد استان"></label>
@@ -450,14 +410,8 @@ jobs:
               if(btn&&!btn.dataset.bound){btn.dataset.bound='1';btn.addEventListener('click',function(){
                 const msg='شما به بانک اطلاعات هندسی کاداستر متصل نیستید.';
                 document.getElementById('pelakyab-cadastre-status').textContent=msg;
-                if(typeof showStatus==='function')showStatus(msg);
-                else alert(msg);
+                if(typeof showStatus==='function')showStatus(msg);else alert(msg);
               });}
-              document.querySelectorAll('#pelakyab-parcel-fields input').forEach(el=>{
-                if(!el.dataset.bound){el.dataset.bound='1';el.addEventListener('focus',function(){
-                  document.getElementById('pelakyab-cadastre-status').textContent='شما به بانک اطلاعات هندسی کاداستر متصل نیستید.';
-                });}
-              });
               const extra=document.getElementById('pelakyab-unified-search');if(extra)extra.remove();
               const oldResults=document.getElementById('pelakyab-search-results');if(oldResults)oldResults.remove();
               const footer=document.querySelector('footer');if(footer)footer.remove();
@@ -467,40 +421,10 @@ jobs:
           </script>
           """
           if 'pelakyab-parcel-fields' not in s:
-              s=s.replace('</body>',parcel+'\n</body>',1)
+              s=s.replace('</body>',parcel+'\\n</body>',1)
           html.write_text(s,encoding='utf-8')
-          # Give the selected artwork a new resource name, avoiding stale launcher-icon cache/resource fallback.
-          res=root/'app/src/main/res'
-          src=res/'mipmap-xxxhdpi/ic_launcher.jpg'
-          if not src.exists(): raise SystemExit('Selected option-1 icon source is missing.')
-          for density in ('mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi'):
-              folder=res/('mipmap-'+density);folder.mkdir(parents=True,exist_ok=True)
-              im=Image.open(src).convert('RGB')
-              size={'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}[density]
-              im=im.resize((size,size),Image.Resampling.LANCZOS)
-              im.save(folder/'pelakyab_launcher.png',format='PNG',optimize=True)
-          manifest=root/'app/src/main/AndroidManifest.xml'
-          if not manifest.exists():
-              candidates=list(root.glob('**/src/main/AndroidManifest.xml'))
-              if not candidates: raise SystemExit('AndroidManifest.xml not found')
-              manifest=candidates[0]
-          xml=manifest.read_text(encoding='utf-8')
-          app=re.search(r'<application\b[^>]*>',xml,re.S)
-          if not app: raise SystemExit('Application tag not found in manifest')
-          tag=app.group(0)
-          tag=re.sub(r'\s+android:icon="[^"]*"','',tag)
-          tag=re.sub(r'\s+android:roundIcon="[^"]*"','',tag)
-          tag=tag[:-1]+' android:icon="@mipmap/pelakyab_launcher" android:roundIcon="@mipmap/pelakyab_launcher">'
-          xml=xml[:app.start()]+tag+xml[app.end():]
-          manifest.write_text(xml,encoding='utf-8')
-          for folder in res.glob('mipmap-anydpi-v*'):
-              for name in ('ic_launcher.xml','ic_launcher_round.xml','pelakyab_launcher.xml'):
-                  target=folder/name
-                  if target.exists(): target.unlink()
-          assert 'android:icon="@mipmap/pelakyab_launcher"' in xml
-          assert (res/'mipmap-xxxhdpi/pelakyab_launcher.png').exists()
-          assert 'pelakyab-parcel-fields' in html.read_text(encoding='utf-8')
-          print('Single bottom panel, five cadastral fields, footer removal and fresh launcher resource applied.')
+          assert 'pelakyab-parcel-fields' in s
+          print('Unified bottom panel and five cadastral fields added; launcher icon unchanged.')
           PY
       - name: Build APK
         run: |

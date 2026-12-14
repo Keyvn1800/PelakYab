@@ -394,6 +394,113 @@ jobs:
               print(m.group(0)[:600].replace('\\n',' ')[:600])
           print('--- END DIAGNOSTIC ---')
           PY
+      - name: Finalize single-screen layout, cadastral fields and launcher icon
+        run: |
+          set -e
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          from PIL import Image
+          root=Path(os.environ['PROJECT_DIR'])
+          html=root/'app/src/main/assets/index.html'
+          s=html.read_text(encoding='utf-8')
+          # The original app panel is the single source of search controls. Dock it below the map.
+          css=r"""
+          <style id="pelakyab-single-screen-layout">
+          html,body{height:100%;min-height:100%;margin:0;overflow:hidden}
+          main{height:100dvh!important;min-height:100dvh!important;padding:0!important;margin:0!important;display:block!important}
+          .mapbox{position:fixed!important;inset:0 0 0 0!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;z-index:1!important}
+          .maphead,.mapbox>.coords,footer{display:none!important}
+          #map{position:absolute!important;inset:0 0 0 0!important;width:100%!important;height:100%!important;min-height:0!important}
+          .panel{position:fixed!important;z-index:2147483000!important;left:8px!important;right:8px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;top:auto!important;width:auto!important;max-width:620px!important;max-height:43dvh!important;overflow-y:auto!important;margin:0 auto!important;padding:10px!important;border-radius:16px!important;background:rgba(255,255,255,.97)!important;box-shadow:0 4px 20px #0004!important}
+          #pelakyab-unified-search,#pelakyab-search-results{display:none!important}
+          .panel .help{display:none!important}
+          #pelakyab-parcel-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px;padding-top:9px;border-top:1px solid #dbe2ea}
+          #pelakyab-parcel-fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#334155}
+          #pelakyab-parcel-fields input{width:100%;min-width:0;box-sizing:border-box;padding:9px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:13px;color:#172033}
+          #pelakyab-parcel-fields .wide{grid-column:1/-1}
+          #pelakyab-parcel-search{grid-column:1/-1;border:0;border-radius:9px;padding:10px;background:#1769aa;color:#fff;font-weight:700}
+          #pelakyab-cadastre-status{grid-column:1/-1;font-size:12px;line-height:1.6;color:#9a3412}
+          #pelakyab-unified-nav{bottom:calc(46dvh + 14px + env(safe-area-inset-bottom))!important}
+          @media(max-height:650px){.panel{max-height:48dvh!important}#pelakyab-unified-nav{bottom:calc(50dvh + 12px)!important}}
+          </style>
+          """
+          if 'pelakyab-single-screen-layout' not in s:
+              s=s.replace('</head>',css+'\n</head>',1)
+          parcel=r"""
+          <div id="pelakyab-parcel-fields">
+            <label>کد استان<input id="parcel-province" inputmode="numeric" placeholder="کد استان"></label>
+            <label>کد شهرستان<input id="parcel-county" inputmode="numeric" placeholder="کد شهرستان"></label>
+            <label>کد بخش ثبتی<input id="parcel-section" inputmode="numeric" placeholder="کد بخش"></label>
+            <label>پلاک اصلی<input id="parcel-main" inputmode="numeric" placeholder="پلاک اصلی"></label>
+            <label class="wide">پلاک فرعی<input id="parcel-sub" inputmode="numeric" placeholder="پلاک فرعی"></label>
+            <button id="pelakyab-parcel-search" type="button">جست‌وجوی پلاک ثبتی</button>
+            <div id="pelakyab-cadastre-status">برای جست‌وجوی پلاک، اتصال به بانک اطلاعات هندسی کاداستر لازم است.</div>
+          </div>
+          <script id="pelakyab-parcel-unavailable">
+          (function(){
+            function install(){
+              const panel=document.querySelector('.panel');
+              if(!panel){setTimeout(install,200);return;}
+              const fields=document.getElementById('pelakyab-parcel-fields');
+              if(fields&&fields.parentElement!==panel)panel.appendChild(fields);
+              const btn=document.getElementById('pelakyab-parcel-search');
+              if(btn&&!btn.dataset.bound){btn.dataset.bound='1';btn.addEventListener('click',function(){
+                const msg='شما به بانک اطلاعات هندسی کاداستر متصل نیستید.';
+                document.getElementById('pelakyab-cadastre-status').textContent=msg;
+                if(typeof showStatus==='function')showStatus(msg);
+                else alert(msg);
+              });}
+              document.querySelectorAll('#pelakyab-parcel-fields input').forEach(el=>{
+                if(!el.dataset.bound){el.dataset.bound='1';el.addEventListener('focus',function(){
+                  document.getElementById('pelakyab-cadastre-status').textContent='شما به بانک اطلاعات هندسی کاداستر متصل نیستید.';
+                });}
+              });
+              const extra=document.getElementById('pelakyab-unified-search');if(extra)extra.remove();
+              const oldResults=document.getElementById('pelakyab-search-results');if(oldResults)oldResults.remove();
+              const footer=document.querySelector('footer');if(footer)footer.remove();
+            }
+            if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install);else install();
+          })();
+          </script>
+          """
+          if 'pelakyab-parcel-fields' not in s:
+              s=s.replace('</body>',parcel+'\n</body>',1)
+          html.write_text(s,encoding='utf-8')
+          # Give the selected artwork a new resource name, avoiding stale launcher-icon cache/resource fallback.
+          res=root/'app/src/main/res'
+          src=res/'mipmap-xxxhdpi/ic_launcher.jpg'
+          if not src.exists(): raise SystemExit('Selected option-1 icon source is missing.')
+          for density in ('mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi'):
+              folder=res/('mipmap-'+density);folder.mkdir(parents=True,exist_ok=True)
+              im=Image.open(src).convert('RGB')
+              size={'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}[density]
+              im=im.resize((size,size),Image.Resampling.LANCZOS)
+              im.save(folder/'pelakyab_launcher.png',format='PNG',optimize=True)
+          manifest=root/'app/src/main/AndroidManifest.xml'
+          if not manifest.exists():
+              candidates=list(root.glob('**/src/main/AndroidManifest.xml'))
+              if not candidates: raise SystemExit('AndroidManifest.xml not found')
+              manifest=candidates[0]
+          xml=manifest.read_text(encoding='utf-8')
+          app=re.search(r'<application\b[^>]*>',xml,re.S)
+          if not app: raise SystemExit('Application tag not found in manifest')
+          tag=app.group(0)
+          tag=re.sub(r'\s+android:icon="[^"]*"','',tag)
+          tag=re.sub(r'\s+android:roundIcon="[^"]*"','',tag)
+          tag=tag[:-1]+' android:icon="@mipmap/pelakyab_launcher" android:roundIcon="@mipmap/pelakyab_launcher">'
+          xml=xml[:app.start()]+tag+xml[app.end():]
+          manifest.write_text(xml,encoding='utf-8')
+          for folder in res.glob('mipmap-anydpi-v*'):
+              for name in ('ic_launcher.xml','ic_launcher_round.xml','pelakyab_launcher.xml'):
+                  target=folder/name
+                  if target.exists(): target.unlink()
+          assert 'android:icon="@mipmap/pelakyab_launcher"' in xml
+          assert (res/'mipmap-xxxhdpi/pelakyab_launcher.png').exists()
+          assert 'pelakyab-parcel-fields' in html.read_text(encoding='utf-8')
+          print('Single bottom panel, five cadastral fields, footer removal and fresh launcher resource applied.')
+          PY
       - name: Build APK
         run: |
           set -e

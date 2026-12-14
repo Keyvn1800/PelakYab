@@ -458,6 +458,83 @@ jobs:
           p.write_text(s,encoding='utf-8')
           print('Integrated county toolbar and bottom search/navigation docks; added selected-location marker.')
           PY
+      - name: Auto-collapse search panel after locating a place
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path(os.environ['PROJECT_DIR'])/'app/src/main/assets/index.html'
+          s=p.read_text(encoding='utf-8')
+          patch=r"""
+          <style id="pelakyab-auto-collapse-style">
+          #pelakyab-app-bottom-dock{transition:height .28s ease,transform .28s ease;overflow:hidden}
+          #pelakyab-app-bottom-dock.pelakyab-collapsed{height:auto!important;min-height:0!important;padding:0 0 env(safe-area-inset-bottom)!important}
+          #pelakyab-app-bottom-dock.pelakyab-collapsed #pelakyab-unified-search{padding:5px 10px!important}
+          #pelakyab-app-bottom-dock.pelakyab-collapsed #pelakyab-unified-search>.line,
+          #pelakyab-app-bottom-dock.pelakyab-collapsed #pelakyab-unified-meta{display:none!important}
+          #pelakyab-app-bottom-dock.pelakyab-collapsed #pelakyab-unified-nav{display:flex!important;margin:0!important}
+          #pelakyab-app-bottom-dock.pelakyab-collapsed #pelakyab-unified-nav[hidden]{display:none!important}
+          #pelakyab-app-bottom-dock.pelakyab-collapsed #pelakyab-map-reopen{display:block!important}
+          #pelakyab-map-reopen{display:none;width:100%;padding:8px 12px;border:0;border-radius:10px 10px 0 0;background:#1769aa;color:#fff;font-weight:700;font-size:13px}
+          #pelakyab-app-bottom-dock.pelakyab-expanded #pelakyab-map-reopen{display:none!important}
+          #pelakyab-app-bottom-dock.pelakyab-expanded #pelakyab-unified-search>.line,
+          #pelakyab-app-bottom-dock.pelakyab-expanded #pelakyab-unified-meta{display:block}
+          #pelakyab-app-bottom-dock.pelakyab-expanded #pelakyab-unified-search>.line{display:flex}
+          #pelakyab-app-bottom-dock.pelakyab-expanded #pelakyab-unified-nav{display:flex}
+          </style>
+          <script id="pelakyab-auto-collapse-search">
+          (function(){
+            function setup(){
+              const dock=document.getElementById('pelakyab-app-bottom-dock');
+              const search=document.getElementById('pelakyab-unified-search');
+              const meta=document.getElementById('pelakyab-unified-meta');
+              const nav=document.getElementById('pelakyab-unified-nav');
+              if(!dock||!search||!meta||!nav){setTimeout(setup,250);return;}
+              if(document.getElementById('pelakyab-map-reopen'))return;
+              const reopen=document.createElement('button');
+              reopen.id='pelakyab-map-reopen';reopen.type='button';reopen.textContent='⌃ جست‌وجو / نشانی جدید';
+              dock.insertBefore(reopen,search);
+              function resizeMap(){
+                const m=window.__pelakyabMap;
+                if(m&&m.invalidateSize)setTimeout(()=>m.invalidateSize({pan:false}),320);
+              }
+              function collapse(){
+                dock.classList.remove('pelakyab-expanded');
+                dock.classList.add('pelakyab-collapsed');
+                resizeMap();
+              }
+              function expand(){
+                dock.classList.remove('pelakyab-collapsed');
+                dock.classList.add('pelakyab-expanded');
+                const input=document.getElementById('pelakyab-unified-query');
+                if(input)setTimeout(()=>input.focus(),180);
+                resizeMap();
+              }
+              reopen.addEventListener('click',expand);
+              const observer=new MutationObserver(()=>{
+                const t=(meta.textContent||'').trim();
+                // Collapse only after a real result is selected; keep the pager available.
+                if(/^\d+\s*از\s*\d+/.test(t)||/^مختصات/.test(t)||/^نتیجه\s+\d+/.test(t)){
+                  collapse();
+                }
+              });
+              observer.observe(meta,{childList:true,subtree:true,characterData:true});
+              const go=document.getElementById('pelakyab-unified-go');
+              if(go)go.addEventListener('click',()=>{dock.classList.remove('pelakyab-collapsed');},true);
+              const input=document.getElementById('pelakyab-unified-query');
+              if(input)input.addEventListener('keydown',e=>{if(e.key==='Enter')dock.classList.remove('pelakyab-collapsed');},true);
+              dock.classList.add('pelakyab-expanded');
+            }
+            if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup);else setup();
+            setTimeout(setup,900);
+          })();
+          </script>
+          """
+          if 'pelakyab-auto-collapse-search' not in s:
+              s=s.replace('</body>',patch+'\n</body>',1)
+          p.write_text(s,encoding='utf-8')
+          print('Search dock now collapses automatically after a location is found; pager remains available and search can reopen.')
+          PY
       - name: Build APK
         run: |
           set -e

@@ -397,7 +397,7 @@ jobs:
       - name: Finalize single-screen layout, cadastral fields and launcher icon
         run: |
           set -e
-          python3 -m pip install --quiet pillow
+          python3 -m pip install --break-system-packages --quiet pillow
           python3 - <<'PY'
           import os,re
           from pathlib import Path

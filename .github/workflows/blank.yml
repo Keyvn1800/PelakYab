@@ -1,4 +1,5 @@
 name: Build PelakYab Android APK
+# Build the approved layout with only the unified search panel integration.
 
 on:
   workflow_dispatch:

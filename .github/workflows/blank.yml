@@ -52,7 +52,7 @@ jobs:
               "جست‌وجو فقط در محدوده استان ایلام انجام می‌شود؛ نتایج خارج از این محدوده نمایش داده نمی‌شوند."
           )
           start = source.index("$('geocode').onclick=async()=>{")
-          end = source.index("\\n};", start) + 3
+          end = source.index(chr(10) + "};", start) + 3
           replacement = r"""// جست‌وجوی محدود به استان ایلام؛ محدوده مکانی و کنترل نام استان
           const ILAM_VIEWBOX='45.35,34.20,48.25,31.40';
           function isIlamResult(item){

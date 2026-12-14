@@ -89,6 +89,7 @@ jobs:
               results.sort((a,b)=>distanceKm(center,a)-distanceKm(center,b));
               const best=results[0];
               updatePosition(best.lat,best.lon);
+              if(typeof map!=='undefined' && map.setView) map.setView([best.lat,best.lon],17,{animate:true,duration:0.55});
               showStatus('نزدیک‌ترین نتیجه در استان ایلام: '+best.name+
                 (results.length>1?' (از میان '+results.length+' نتیجه داخل استان)':''));
             }catch(e){

@@ -1,8 +1,11 @@
-
 name: Build PelakYab Android APK
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'PelakYabAndroid_Source.zip'
+      - '.github/workflows/blank.yml'
 
 jobs:
   build:
@@ -18,25 +21,36 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
       - name: Extract project
         run: |
+          set -e
           unzip -q PelakYabAndroid_Source.zip -d project
-          echo "Project extracted"
-          find project -name gradlew -type f
+          SETTINGS=$(find project -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle not found in source archive"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project: $PROJECT_DIR"
 
       - name: Build APK
         run: |
           set -e
-          GRADLEW=$(find project -name gradlew -type f | head -n 1)
-          if [ -z "$GRADLEW" ]; then
-            echo "ERROR: Gradle wrapper not found"
+          cd "$PROJECT_DIR"
+          gradle --no-daemon --stacktrace assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/output"
+          APK=$(find . -path "*/build/outputs/apk/debug/*.apk" -type f | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK output not found"
             exit 1
           fi
-          cd "$(dirname "$GRADLEW")"
-          chmod +x gradlew
-          ./gradlew assembleDebug
-          mkdir -p "$GITHUB_WORKSPACE/output"
-          find . -path "*/build/outputs/apk/debug/*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/PelakYab.apk" \;
+          cp "$APK" "$GITHUB_WORKSPACE/output/PelakYab.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

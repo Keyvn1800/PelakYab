@@ -224,6 +224,50 @@ jobs:
               print("Fast recentering patch already exists.")
           PY
 
+      - name: Fix map handle and mobile controls
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          p=Path(os.environ['PROJECT_DIR'])/'app/src/main/assets/index.html'
+          s=p.read_text(encoding='utf-8')
+          # Publish Leaflet's map object from the script where it is declared.
+          if 'window.__pelakyabMap' not in s:
+              pats=[r'((?:const|let|var)\s+map\s*=\s*L\.map\s*\([^;]+;)',r'(map\s*=\s*L\.map\s*\([^;]+;)']
+              for pat in pats:
+                  m=re.search(pat,s,re.S)
+                  if m:
+                      s=s[:m.end()]+'\nwindow.__pelakyabMap=map;'+s[m.end():]
+                      break
+          # The old basemap script ran outside the scope of the map variable.
+          a=s.find('<script id="pelakyab-basemap-control">')
+          if a>=0:
+              b=s.find('</script>',a)+9
+              replacement='''<script id="pelakyab-basemap-control">
+          (function(){function setup(){const m=window.__pelakyabMap;if(!window.L||!m){setTimeout(setup,250);return;}
+          const layers={
+          'تصاویر ماهواره‌ای':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}),
+          'نقشه خیابانی':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}),
+          'توپوگرافی':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}),
+          'OpenStreetMap':L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19})};
+          const ctl=L.control.layers(layers,null,{collapsed:true,position:'topright'}).addTo(m);
+          layers['تصاویر ماهواره‌ای'].addTo(m);m.on('baselayerchange',()=>ctl.collapse());
+          document.addEventListener('click',e=>{if(e.target.closest('.leaflet-control-layers-selector'))setTimeout(()=>ctl.collapse(),100)},true);
+          }if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup);else setup();})();</script>'''
+              s=s[:a]+replacement+s[b:]
+          # GPS fallback: tapping the app's location control obtains a fresh fix and centers the map.
+          if 'pelakyab-gps-recenter' not in s:
+              gps='''<script id="pelakyab-gps-recenter">
+          document.addEventListener('click',function(e){const b=e.target.closest('button,[role="button"],.leaflet-control');
+          if(!b||!/موقعیت\\s*من|مکان\\s*من|موقعیت\\s*فعلی|my\\s*location|locate/i.test((b.innerText||b.title||b.getAttribute('aria-label')||'')))return;
+          if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{const m=window.__pelakyabMap;if(m)m.setView([p.coords.latitude,p.coords.longitude],17,{animate:true,duration:.6})},()=>{},{enableHighAccuracy:true,timeout:12000,maximumAge:0});},true);</script>'''
+              s=s.replace('</body>',gps+'\n</body>',1)
+          # Put the result pager above the map and within the visible mobile viewport.
+          s=s.replace('position:absolute;z-index:10000;bottom:82px;left:12px;right:12px;max-width:520px;margin:auto;', 'position:fixed;z-index:2147483000;bottom:calc(82px + env(safe-area-inset-bottom));left:12px;right:12px;max-width:520px;margin:auto;')
+          p.write_text(s,encoding='utf-8')
+          if 'window.__pelakyabMap' not in s: raise SystemExit('Leaflet map initialization not recognized; stopping build rather than producing a broken APK.')
+          print('Map handle exposed; basemap menu auto-closes; GPS recenter fallback and visible result controls applied.')
+          PY
       - name: Build APK
         run: |
           set -e

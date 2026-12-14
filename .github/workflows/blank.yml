@@ -341,6 +341,21 @@ jobs:
           p.write_text(s,encoding='utf-8')
           print('Result navigation moved to bottom; county selection now recenters map.')
           PY
+      - name: Inspect map layout for unified search panel
+        run: |
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          p=Path(os.environ['PROJECT_DIR'])/'app/src/main/assets/index.html'
+          s=p.read_text(encoding='utf-8')
+          print('--- MAP LAYOUT DIAGNOSTIC ---')
+          for m in re.finditer(r'<(div|main|section|header|footer|nav)[^>]*(?:id|class)=[^>]*>',s,re.I):
+              print(m.group(0)[:300])
+          print('--- MAP INIT ---')
+          for m in re.finditer(r'.{0,180}(?:L\\.map|id=[\\\'"]map|updatePosition).{0,260}',s,re.S):
+              print(m.group(0)[:600].replace('\\n',' ')[:600])
+          print('--- END DIAGNOSTIC ---')
+          PY
       - name: Build APK
         run: |
           set -e

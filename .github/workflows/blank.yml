@@ -308,6 +308,21 @@ jobs:
               p.write_text(s,encoding='utf-8')
           print('Unified address/coordinate/parcel search installed.')
           PY
+      - name: Add county search scope selector
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path(os.environ['PROJECT_DIR'])/'app/src/main/assets/index.html'
+          s=p.read_text(encoding='utf-8')
+          if 'pelakyab-county-scope' not in s:
+              s=s.replace('<div class="line"><input id="pelakyab-unified-query"', '<div class="line"><select id="pelakyab-county-scope" aria-label="محدوده شهرستان"><option value="">همه استان ایلام</option><option>ایلام</option><option>ایوان</option><option>چرداول</option><option>چوار</option><option>سیروان</option><option>مهران</option><option>دهلران</option><option>آبدانان</option><option>دره‌شهر</option><option>بدره</option><option>ملکشاهی</option><option>هلیلان</option></select></div><div class="line"><input id="pelakyab-unified-query"',1)
+              s=s.replace('#pelakyab-unified-query{', '#pelakyab-county-scope{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px;background:#f8fafc;font-size:14px;color:#172033;margin-bottom:7px}#pelakyab-unified-query{',1)
+              s=s.replace("const params=new URLSearchParams({format:'jsonv2',q:q,countrycodes:'ir',viewbox:'45.35,34.20,48.25,31.40',bounded:'1',addressdetails:'1',limit:'10'});", "const county=$('pelakyab-county-scope').value;const countyBoxes={'ایلام':'46.05,33.85,46.25,33.45','ایوان':'46.25,33.95,46.55,33.60','چرداول':'46.55,34.15,47.05,33.55','چوار':'46.00,33.95,46.35,33.65','سیروان':'46.75,33.95,47.25,33.55','مهران':'46.00,33.35,46.55,32.85','دهلران':'47.00,33.10,47.75,32.25','آبدانان':'47.15,33.10,47.55,32.65','دره‌شهر':'47.20,33.55,47.65,33.10','بدره':'47.00,33.55,47.40,33.25','ملکشاهی':'46.25,33.55,46.65,33.15','هلیلان':'47.00,34.20,47.50,33.80'};const params=new URLSearchParams({format:'jsonv2',q:q,countrycodes:'ir',viewbox:countyBoxes[county]||'45.35,34.20,48.25,31.40',bounded:'1',addressdetails:'1',limit:'20'});")
+              s=s.replace("const filtered=data.filter(x=>{const a=x.address||{};return /ایلام|ilam/i.test([a.state,a.province,a.state_district,a.county,x.display_name].filter(Boolean).join(' '));});", "const filtered=data.filter(x=>{const a=x.address||{};const text=[a.state,a.province,a.state_district,a.county,x.display_name].filter(Boolean).join(' ');if(!/ایلام|ilam/i.test(text))return false;if(!county)return true;const aliases={'دره‌شهر':'دره شهر|دره‌شهر','چرداول':'چرداول|سرابله','سیروان':'سیروان|لومار','ملکشاهی':'ملکشاهی|ارکواز','هلیلان':'هلیلان|توحید','چوار':'چوار','آبدانان':'آبدانان','دهلران':'دهلران','مهران':'مهران','ایوان':'ایوان','بدره':'بدره','ایلام':'ایلام'};return new RegExp(aliases[county]||county,'i').test(text);});")
+              p.write_text(s,encoding='utf-8')
+          print('County selector with 12 Ilam counties added to address search scope.')
+          PY
       - name: Build APK
         run: |
           set -e

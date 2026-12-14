@@ -323,6 +323,24 @@ jobs:
               p.write_text(s,encoding='utf-8')
           print('County selector with 12 Ilam counties added to address search scope.')
           PY
+      - name: Move result navigation below map and center selected county
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path(os.environ['PROJECT_DIR'])/'app/src/main/assets/index.html'
+          s=p.read_text(encoding='utf-8')
+          js='''<style id="pelakyab-navigation-bottom-style">
+          #pelakyab-unified-nav{position:fixed!important;top:auto!important;left:50%!important;right:auto!important;bottom:calc(18px + env(safe-area-inset-bottom))!important;transform:translateX(-50%)!important;width:min(300px,calc(100vw - 32px))!important;z-index:2147483600!important;margin:0!important;padding:7px!important;background:rgba(255,255,255,.96)!important;border:1px solid #cbd5e1!important;border-radius:12px!important;box-shadow:0 2px 12px #0003!important;}
+          #pelakyab-unified-nav[hidden]{display:none!important}#pelakyab-unified-nav button{min-height:40px;font-size:14px}
+          </style><script id="pelakyab-navigation-bottom-and-county-map">
+          (function(){function setup(){const nav=document.getElementById('pelakyab-unified-nav');const county=document.getElementById('pelakyab-county-scope');if(nav&&nav.parentElement!==document.body)document.body.appendChild(nav);
+          if(county&&!county.dataset.mapJump){county.dataset.mapJump='1';county.addEventListener('change',function(){const m=window.__pelakyabMap;if(!m)return;const centers={'ایلام':[33.6374,46.4227],'ایوان':[33.8272,46.3076],'چرداول':[33.7736,46.5686],'چوار':[33.6942,46.2921],'سیروان':[33.7655,46.6550],'مهران':[33.1222,46.1646],'دهلران':[32.6941,47.2679],'آبدانان':[32.9926,47.4198],'دره‌شهر':[33.1447,47.3797],'بدره':[33.3065,47.0365],'ملکشاهی':[33.3860,46.5980],'هلیلان':[33.9230,47.1150]};const name=county.value;if(name&&centers[name])m.setView(centers[name],11,{animate:true,duration:.65});else if(!name)m.setView([33.55,46.55],9,{animate:true,duration:.65});});}
+          }if(!nav||!county||!window.__pelakyabMap){setTimeout(setup,250);return;}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup);else setup();})();</script>'''
+          if 'pelakyab-navigation-bottom-and-county-map' not in s:s=s.replace('</body>',js+'\n</body>',1)
+          p.write_text(s,encoding='utf-8')
+          print('Result navigation moved to bottom; county selection now recenters map.')
+          PY
       - name: Build APK
         run: |
           set -e

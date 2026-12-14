@@ -268,6 +268,46 @@ jobs:
           if 'window.__pelakyabMap' not in s: raise SystemExit('Leaflet map initialization not recognized; stopping build rather than producing a broken APK.')
           print('Map handle exposed; basemap menu auto-closes; GPS recenter fallback and visible result controls applied.')
           PY
+      - name: Add unified address coordinate and parcel search
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path(os.environ['PROJECT_DIR'])/'app/src/main/assets/index.html'
+          s=p.read_text(encoding='utf-8')
+          if 'pelakyab-unified-search' not in s:
+              js=r'''<style id="pelakyab-unified-style">
+          #pelakyab-unified-search{position:fixed;z-index:2147482000;top:12px;left:12px;right:12px;max-width:560px;margin:auto;background:#fff;border:1px solid #d5dce5;border-radius:14px;padding:10px;box-shadow:0 3px 16px #0003;direction:rtl;font-family:inherit;color:#172033}
+          #pelakyab-unified-search .line{display:flex;gap:7px}#pelakyab-unified-query{min-width:0;flex:1;padding:11px;border:1px solid #cbd5e1;border-radius:9px;font-size:14px;outline:none}#pelakyab-unified-go{padding:10px 14px;border:0;border-radius:9px;background:#1769aa;color:white;font-weight:700}#pelakyab-unified-meta{font-size:12px;margin-top:7px;line-height:1.6;color:#475569}#pelakyab-unified-nav{display:flex;gap:7px;margin-top:7px}#pelakyab-unified-nav button{flex:1;padding:8px;border:0;border-radius:8px;background:#e8edf4;color:#172033}#pelakyab-unified-nav button:disabled{opacity:.4}
+          </style><div id="pelakyab-unified-search"><div class="line"><input id="pelakyab-unified-query" type="search" placeholder="نشانی، مختصات یا شماره پلاک را وارد کنید"><button id="pelakyab-unified-go" type="button">برو</button></div><div id="pelakyab-unified-meta">نشانی یا مختصات را وارد کنید؛ جست‌وجوی پلاک پس از بارگذاری نقشه کاداستر فعال می‌شود.</div><div id="pelakyab-unified-nav" hidden><button id="pelakyab-unified-prev" type="button">قبلی</button><button id="pelakyab-unified-next" type="button">بعدی</button></div></div>
+          <script id="pelakyab-unified-search">
+          (function(){
+          const $=id=>document.getElementById(id);let results=[],idx=0;
+          const map=()=>window.__pelakyabMap;
+          function digits(v){return String(v).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));}
+          function say(t){$('pelakyab-unified-meta').textContent=t;}
+          function show(){const m=map();if(!m||!results.length)return;const r=results[idx];
+          if(r.bounds&&m.fitBounds)m.fitBounds(r.bounds,{padding:[24,24],maxZoom:18});else m.setView([r.lat,r.lon],17,{animate:true,duration:.55});
+          $('pelakyab-unified-nav').hidden=results.length<2;$('pelakyab-unified-prev').disabled=idx===0;$('pelakyab-unified-next').disabled=idx===results.length-1;
+          say((idx+1)+' از '+results.length+' — '+r.label);}
+          function setResults(list){results=list;idx=0;if(!results.length){say('نتیجه‌ای پیدا نشد.');return;}show();}
+          function parseCoords(q){const a=q.trim().split(/[;,،\s]+/).filter(Boolean);if(a.length!==2)return null;const lat=Number(digits(a[0])),lon=Number(digits(a[1]));if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;return {lat,lon,label:'مختصات '+lat+', '+lon};}
+          async function search(){const q=digits($('pelakyab-unified-query').value.trim());if(!q){say('ابتدا نشانی، مختصات یا شماره پلاک را وارد کنید.');return;}const m=map();if(!m){say('نقشه هنوز آماده نشده است؛ چند لحظه بعد دوباره تلاش کنید.');return;}
+          const coord=parseCoords(q);if(coord){setResults([coord]);return;}
+          const parcelIndex=window.PelakYabParcelIndex||window.pelakyabParcelIndex;
+          if(parcelIndex&&Array.isArray(parcelIndex)){const found=parcelIndex.filter(x=>String(x.code??x.pelak??'').trim()===q);
+          if(found.length){setResults(found.map(x=>{let b=null;if(x.geometry&&window.L){const layer=L.geoJSON(x);b=layer.getBounds();}return {bounds:b,lat:x.lat,lon:x.lon,label:'پلاک '+q};}));return;}}
+          if(/^[\w\-/]+$/.test(q)&&!/[آ-ی]/.test(q)){say('برای یافتن پلاک '+q+' باید نقشه کاداستر و بانک کد پلاک‌ها بارگذاری شود. فایل DGN هنوز به برنامه متصل نشده است.');return;}
+          say('در حال جست‌وجوی نشانی در استان ایلام...');try{const params=new URLSearchParams({format:'jsonv2',q:q,countrycodes:'ir',viewbox:'45.35,34.20,48.25,31.40',bounded:'1',addressdetails:'1',limit:'10'});const r=await fetch('https://nominatim.openstreetmap.org/search?'+params.toString(),{headers:{'Accept-Language':'fa'}});if(!r.ok)throw Error('search');const data=await r.json();const filtered=data.filter(x=>{const a=x.address||{};return /ایلام|ilam/i.test([a.state,a.province,a.state_district,a.county,x.display_name].filter(Boolean).join(' '));});setResults(filtered.map(x=>({lat:Number(x.lat),lon:Number(x.lon),label:x.name||x.display_name||'نشانی'})).filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon)));if(!filtered.length)say('نشانی در محدوده جست‌وجوی استان ایلام پیدا نشد.');}catch(e){say('ارتباط با سرویس جست‌وجوی نشانی برقرار نشد. اتصال اینترنت را بررسی کنید.');}}
+          $('pelakyab-unified-go').addEventListener('click',search);$('pelakyab-unified-query').addEventListener('keydown',e=>{if(e.key==='Enter')search();});
+          $('pelakyab-unified-prev').addEventListener('click',()=>{if(idx>0){idx--;show();}});$('pelakyab-unified-next').addEventListener('click',()=>{if(idx<results.length-1){idx++;show();}});
+          // Public hook for a future GeoJSON/DGN import. Each feature must carry a code property.
+          window.registerPelakYabParcels=function(features){window.PelakYabParcelIndex=(features||[]).map(f=>({code:f.properties&&(f.properties.code||f.properties.pelak),geometry:f.geometry}));say('بانک کاداستر با '+window.PelakYabParcelIndex.length+' محدوده بارگذاری شد.');};
+          })();</script>'''
+              s=s.replace('</body>',js+'\n</body>',1)
+              p.write_text(s,encoding='utf-8')
+          print('Unified address/coordinate/parcel search installed.')
+          PY
       - name: Build APK
         run: |
           set -e

@@ -401,7 +401,8 @@ jobs:
           python3 - <<'PY'
           import os,re
           from pathlib import Path
-          from PIL import Image
+          from PIL import Image, ImageFile
+          ImageFile.LOAD_TRUNCATED_IMAGES = True
           root=Path(os.environ['PROJECT_DIR'])
           html=root/'app/src/main/assets/index.html'
           s=html.read_text(encoding='utf-8')

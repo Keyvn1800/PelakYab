@@ -1,0 +1,149 @@
+name: Build PelakYab Android APK - Search Navigation Fix
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-v2.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Extract project
+        run: |
+          set -e
+          unzip -q PelakYabAndroid_Source.zip -d project
+          SETTINGS=$(find project -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+          test -n "$SETTINGS"
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+      - name: Fix search navigation inside the app map scope
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          html = Path(os.environ["PROJECT_DIR"]) / "app/src/main/assets/index.html"
+          source = html.read_text(encoding="utf-8")
+          start = source.index("$('geocode').onclick=async()=>{")
+          end = source.index(chr(10) + "};", start) + 3
+          replacement = r"""const ILAM_VIEWBOX='45.35,34.20,48.25,31.40';
+          let pelakResults=[], pelakSelected=0;
+          function pelakPanel(){
+            let panel=document.getElementById('pelakyab-search-results');
+            if(panel)return panel;
+            const style=document.createElement('style');
+            style.textContent='#pelakyab-search-results{direction:rtl;background:#fff;color:#16324f;border:1px solid #d5deea;border-radius:12px;padding:10px;margin:8px 0;box-shadow:0 3px 12px #102a4322;position:relative;z-index:1000;font-family:inherit}#pelakyab-search-results .pr-head{display:flex;justify-content:space-between;font-weight:700;font-size:13px}#pelakyab-search-results .pr-name{font-size:12px;line-height:1.7;margin:8px 0;color:#334e68}#pelakyab-search-results .pr-actions{display:flex;justify-content:space-between;gap:8px}#pelakyab-search-results button{border:0;border-radius:9px;padding:8px 18px;background:#0969c7;color:white;font:inherit}#pelakyab-search-results button:disabled{background:#aab7c4}';
+            document.head.appendChild(style);
+            panel=document.createElement('section');panel.id='pelakyab-search-results';
+            panel.innerHTML='<div class="pr-head"><span>نتایج جست‌وجو</span><span id="pelak-count">۰ از ۰</span></div><div class="pr-name" id="pelak-name">نتیجه‌ای نمایش داده نشده است.</div><div class="pr-actions"><button type="button" id="pelak-prev" disabled>قبلی</button><button type="button" id="pelak-next" disabled>بعدی</button></div>';
+            const button=$('geocode');
+            button.parentElement.insertAdjacentElement('afterend',panel);
+            $('pelak-prev').onclick=()=>pelakSelect(pelakSelected-1);
+            $('pelak-next').onclick=()=>pelakSelect(pelakSelected+1);
+            return panel;
+          }
+          function pelakFa(n){return String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]);}
+          function pelakSelect(index){
+            if(!pelakResults.length)return;
+            pelakSelected=Math.max(0,Math.min(pelakResults.length-1,index));
+            const item=pelakResults[pelakSelected],lat=Number(item.lat),lon=Number(item.lon);
+            $('pelak-count').textContent=pelakFa(pelakSelected+1)+' از '+pelakFa(pelakResults.length);
+            $('pelak-name').textContent=item.name||item.display_name||'نتیجه جست‌وجو';
+            $('pelak-prev').disabled=pelakSelected===0;
+            $('pelak-next').disabled=pelakSelected===pelakResults.length-1;
+            updatePosition(lat,lon);
+            map.invalidateSize(true);
+            map.setView([lat,lon],17,{animate:true,duration:0.5});
+            setTimeout(()=>{map.invalidateSize(true);map.setView([lat,lon],17,{animate:false});},250);
+          }
+          $('geocode').onclick=async()=>{
+            const q=$('address').value.trim();
+            pelakPanel();
+            if(!q){$('pelak-name').textContent='ابتدا نشانی یا نام مکان را وارد کنید.';return;}
+            $('pelak-name').textContent='در حال جست‌وجو در محدوده استان ایلام...';
+            showStatus('در حال جست‌وجو...');
+            try{
+              const params=new URLSearchParams({format:'jsonv2',q:q,countrycodes:'ir',viewbox:ILAM_VIEWBOX,bounded:'1',addressdetails:'1',limit:'10'});
+              const response=await fetch('https://nominatim.openstreetmap.org/search?'+params.toString(),{headers:{'Accept-Language':'fa'}});
+              if(!response.ok)throw new Error('search error');
+              const data=await response.json();
+              pelakResults=data.filter(item=>{
+                const a=item.address||{};
+                return /ایلام|ilam/i.test([a.state,a.province,a.state_district,a.county,item.display_name||''].join(' '));
+              }).filter(item=>Number.isFinite(Number(item.lat))&&Number.isFinite(Number(item.lon)));
+              pelakSelected=0;
+              if(!pelakResults.length){
+                $('pelak-count').textContent='۰ از ۰';
+                $('pelak-name').textContent='نتیجه‌ای در محدوده استان ایلام پیدا نشد.';
+                $('pelak-prev').disabled=true;$('pelak-next').disabled=true;
+                showStatus('نتیجه‌ای در محدوده استان ایلام پیدا نشد.');
+                return;
+              }
+              pelakSelect(0);
+              showStatus('نتایج پیدا شد؛ با دکمه‌های قبلی و بعدی جابه‌جا شوید.');
+            }catch(error){
+              $('pelak-name').textContent='جست‌وجو ناموفق بود؛ اتصال اینترنت را بررسی کنید.';
+              showStatus('خطا در جست‌وجوی نشانی.');
+            }
+          };"""
+          source = source[:start] + replacement + source[end:]
+          html.write_text(source, encoding="utf-8")
+          print("Search handler replaced in original app script scope.")
+          PY
+      - name: Add selectable basemaps
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          html=Path(os.environ["PROJECT_DIR"])/"app/src/main/assets/index.html"
+          source=html.read_text(encoding="utf-8")
+          if "pelakyab-basemap-control" not in source:
+            script=r"""
+          <script id="pelakyab-basemap-control">
+          (function(){
+            function install(){
+              if(typeof L==='undefined'||typeof map==='undefined'||!map)return;
+              const layers={
+                'تصاویر ماهواره‌ای Esri':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'}),
+                'نقشه خیابانی Esri':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'}),
+                'نقشه توپوگرافی':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'}),
+                'OpenStreetMap':L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'})
+              };
+              map.eachLayer(layer=>{if(layer instanceof L.TileLayer)map.removeLayer(layer)});
+              layers['تصاویر ماهواره‌ای Esri'].addTo(map);
+              L.control.layers(layers,null,{collapsed:true,position:'topright'}).addTo(map);
+            }
+            if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install);else setTimeout(install,0);
+          })();
+          </script>
+          """
+            source=source.replace("</body>",script+"\n</body>",1)
+            html.write_text(source,encoding="utf-8")
+          PY
+      - name: Build APK
+        run: |
+          set -e
+          cd "$PROJECT_DIR"
+          gradle --no-daemon --stacktrace assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/output"
+          APK=$(find . -path "*/build/outputs/apk/debug/*.apk" -type f | head -n 1)
+          test -n "$APK"
+          cp "$APK" "$GITHUB_WORKSPACE/output/PelakYab.apk"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PelakYab-APK
+          path: output/PelakYab.apk
+          if-no-files-found: error

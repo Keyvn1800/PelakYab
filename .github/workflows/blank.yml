@@ -87,11 +87,33 @@ jobs:
               }
               const center=map.getCenter();
               results.sort((a,b)=>distanceKm(center,a)-distanceKm(center,b));
-              const best=results[0];
-              updatePosition(best.lat,best.lon);
-              if(typeof map!=='undefined' && map.setView) map.setView([best.lat,best.lon],17,{animate:true,duration:0.55});
-              showStatus('نزدیک‌ترین نتیجه در استان ایلام: '+best.name+
-                (results.length>1?' (از میان '+results.length+' نتیجه داخل استان)':''));
+              let selectedIndex=0;
+              let panel=document.getElementById('pelakyab-search-results');
+              if(!panel){
+                panel=document.createElement('div');
+                panel.id='pelakyab-search-results';
+                panel.style.cssText='position:absolute;z-index:10000;bottom:82px;left:12px;right:12px;max-width:520px;margin:auto;background:#fff;border:1px solid #d5dce5;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:10px;direction:rtl;font-family:inherit;color:#172033';
+                panel.innerHTML='<div id="pelakyab-result-label" style="font-size:13px;font-weight:600;margin-bottom:9px;line-height:1.6"></div><div style="display:flex;gap:8px"><button id="pelakyab-prev" type="button" style="flex:1;padding:10px;border:0;border-radius:9px;background:#e8edf4;color:#172033;font-weight:600">قبلی</button><button id="pelakyab-next" type="button" style="flex:1;padding:10px;border:0;border-radius:9px;background:#1769aa;color:#fff;font-weight:600">بعدی</button></div>';
+                document.body.appendChild(panel);
+              }
+              const label=panel.querySelector('#pelakyab-result-label');
+              const prev=panel.querySelector('#pelakyab-prev');
+              const next=panel.querySelector('#pelakyab-next');
+              function showSelectedResult(){
+                const item=results[selectedIndex];
+                updatePosition(item.lat,item.lon);
+                map.setView([item.lat,item.lon],17,{animate:true,duration:0.55});
+                label.textContent=(selectedIndex+1)+' از '+results.length+' ـ '+item.name;
+                prev.disabled=selectedIndex===0;
+                next.disabled=selectedIndex===results.length-1;
+                prev.style.opacity=prev.disabled?'.45':'1';
+                next.style.opacity=next.disabled?'.45':'1';
+                showStatus('نتیجه '+(selectedIndex+1)+' از '+results.length+': '+item.name);
+              }
+              prev.onclick=()=>{if(selectedIndex>0){selectedIndex--;showSelectedResult();}};
+              next.onclick=()=>{if(selectedIndex<results.length-1){selectedIndex++;showSelectedResult();}};
+              panel.style.display='block';
+              showSelectedResult();
             }catch(e){
               showStatus('ارتباط با سرویس جست‌وجوی نشانی برقرار نشد؛ لطفاً کمی بعد دوباره تلاش کنید.');
             }

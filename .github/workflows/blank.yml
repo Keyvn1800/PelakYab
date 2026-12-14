@@ -39,6 +39,71 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Android project: $PROJECT_DIR"
 
+      - name: Restrict address search to Ilam province
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          html = Path(os.environ["PROJECT_DIR"]) / "app/src/main/assets/index.html"
+          source = html.read_text(encoding="utf-8")
+          source = source.replace(
+              "جست‌وجوی نشانی از سرویس عمومی Nominatim استفاده می‌کند و ممکن است همه نشانی‌های محلی را پیدا نکند.",
+              "جست‌وجو فقط در محدوده استان ایلام انجام می‌شود؛ نتایج خارج از این محدوده نمایش داده نمی‌شوند."
+          )
+          start = source.index("$('geocode').onclick=async()=>{")
+          end = source.index("\\n};", start) + 3
+          replacement = r"""// جست‌وجوی محدود به استان ایلام؛ محدوده مکانی و کنترل نام استان
+          const ILAM_VIEWBOX='45.35,34.20,48.25,31.40';
+          function isIlamResult(item){
+            const a=item.address||{};
+            const province=[a.state,a.province,a.state_district,a.county].filter(Boolean).join(' ');
+            return /ایلام|ilam/i.test(province+' '+(item.display_name||''));
+          }
+          function distanceKm(a,b){
+            const rad=x=>x*Math.PI/180, dLat=rad(b.lat-a.lat),dLon=rad(b.lon-a.lon);
+            const h=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;
+            return 6371*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));
+          }
+          $('geocode').onclick=async()=>{
+            const q=$('address').value.trim();
+            if(!q){showStatus('ابتدا نشانی یا نام مکان را وارد کنید.');return}
+            showStatus('در حال جست‌وجو فقط در محدوده استان ایلام...');
+            try{
+              const params=new URLSearchParams({
+                format:'jsonv2',q:q,countrycodes:'ir',viewbox:ILAM_VIEWBOX,
+                bounded:'1',addressdetails:'1',limit:'10'
+              });
+              const r=await fetch('https://nominatim.openstreetmap.org/search?'+params.toString(),
+                {headers:{'Accept-Language':'fa'}});
+              if(!r.ok)throw new Error('geocoding service error');
+              const data=await r.json();
+              const results=data.filter(isIlamResult).map(x=>({
+                lat:Number(x.lat),lon:Number(x.lon),name:x.name||x.display_name||'نتیجه جست‌وجو'
+              })).filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon));
+              if(!results.length){
+                showStatus('موردی در محدوده استان ایلام یافت نشد. نام مکان یا نشانی را دقیق‌تر وارد کنید.');
+                return;
+              }
+              const center=map.getCenter();
+              results.sort((a,b)=>distanceKm(center,a)-distanceKm(center,b));
+              const best=results[0];
+              updatePosition(best.lat,best.lon);
+              showStatus('نزدیک‌ترین نتیجه در استان ایلام: '+best.name+
+                (results.length>1?' (از میان '+results.length+' نتیجه داخل استان)':''));
+            }catch(e){
+              showStatus('ارتباط با سرویس جست‌وجوی نشانی برقرار نشد؛ لطفاً کمی بعد دوباره تلاش کنید.');
+            }
+          };"""
+          source = source[:start] + replacement + source[end:]
+          html.write_text(source, encoding="utf-8")
+          print("Ilam-only geocoding patch applied.")
+
+          # Fail early if the expected restriction is not present.
+          check = html.read_text(encoding="utf-8")
+          assert "bounded:'1'" in check and "isIlamResult" in check
+          PY
+
       - name: Build APK
         run: |
           set -e

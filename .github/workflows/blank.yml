@@ -342,6 +342,139 @@ jobs:
           p.write_text(s,encoding='utf-8')
           print('Result navigation moved to bottom; county selection now recenters map.')
           PY
+      - name: Add experimental intelligent cadastral assistant
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path(os.environ['PROJECT_DIR'])/'app/src/main/assets/index.html'
+          s=p.read_text(encoding='utf-8')
+          if 'pelakyab-intelligent-assistant' not in s:
+              block=r"""
+          <style id="pelakyab-assistant-style">
+          #pelakyab-intelligent-assistant{direction:rtl;width:100%;box-sizing:border-box;margin:10px 0;padding:10px;border:1px solid #b9c9dc;border-radius:13px;background:#f8fbff;color:#18324b;font-family:inherit;position:relative;z-index:25}
+          #pelakyab-intelligent-assistant .pa-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800;font-size:14px}
+          #pelakyab-intelligent-assistant .pa-sub{font-size:11px;color:#5b7188;margin-top:3px}
+          #pelakyab-intelligent-assistant .pa-row{display:flex;gap:7px;margin-top:9px}
+          #pelakyab-intelligent-assistant input[type=text]{min-width:0;flex:1;padding:10px;border:1px solid #c6d3e1;border-radius:9px;font:inherit;font-size:13px;background:white;color:#18324b}
+          #pelakyab-intelligent-assistant button{border:0;border-radius:9px;padding:9px 12px;background:#1769aa;color:white;font:inherit;font-size:12px;font-weight:700}
+          #pelakyab-intelligent-assistant button.pa-muted{background:#e5edf5;color:#18324b}
+          #pelakyab-assistant-output{white-space:pre-wrap;line-height:1.8;font-size:12px;background:white;border:1px solid #e0e8f0;border-radius:9px;padding:9px;margin-top:9px;min-height:38px}
+          #pelakyab-assistant-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+          #pelakyab-assistant-tools button{font-size:11px;padding:7px 9px}
+          #pelakyab-assistant-disclaimer{font-size:10px;color:#718096;line-height:1.6;margin-top:7px}
+          </style>
+          <section id="pelakyab-intelligent-assistant">
+            <div class="pa-head"><span>دستیار هوشمند کاداستر</span><button type="button" class="pa-muted" id="pelakyab-assistant-toggle">باز کردن</button></div>
+            <div class="pa-sub">فرمان متنی یا صوتی برای جست‌وجو و بررسی داده‌های پلاک</div>
+            <div id="pelakyab-assistant-body" hidden>
+              <div class="pa-row"><input id="pelakyab-assistant-command" type="text" placeholder="مثلاً: پلاک ۱۲۳ را پیدا کن یا پلاک‌های ZX را گزارش بده"><button id="pelakyab-assistant-run" type="button">اجرا</button></div>
+              <div class="pa-row"><button id="pelakyab-assistant-mic" type="button" class="pa-muted">🎙 فرمان صوتی</button><button id="pelakyab-assistant-file" type="button" class="pa-muted">بارگذاری داده</button><input id="pelakyab-assistant-upload" type="file" accept=".geojson,.json,.csv,.dgn" hidden></div>
+              <div id="pelakyab-assistant-tools"><button id="pelakyab-assistant-report" type="button" class="pa-muted">گزارش وضعیت پلاک‌ها</button><button id="pelakyab-assistant-export" type="button" class="pa-muted">خروجی CSV</button><button id="pelakyab-assistant-zoom" type="button" class="pa-muted">نمایش کل محدوده</button></div>
+              <div id="pelakyab-assistant-output" role="status">برای شروع، یک فرمان بنویسید یا فایل GeoJSON/CSV بارگذاری کنید.</div>
+              <div id="pelakyab-assistant-disclaimer">نسخه آزمایشی: پردازش داده‌ها در همین دستگاه انجام می‌شود. برای خواندن مستقیم فایل DGN هنوز مبدل تخصصی لازم است؛ فعلاً فایل را از MicroStation یا QGIS به GeoJSON تبدیل کنید.</div>
+            </div>
+          </section>
+          <script id="pelakyab-intelligent-assistant">
+          (function(){
+            const byId=id=>document.getElementById(id);
+            const out=()=>byId('pelakyab-assistant-output');
+            const say=t=>{if(out())out().textContent=t;};
+            const norm=v=>String(v??'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
+            const data=()=>Array.isArray(window.PelakYabParcelIndex)?window.PelakYabParcelIndex:[];
+            const codeOf=x=>String(x.code??x.pelak??x.parcel_id??x.properties?.code??x.properties?.pelak??x.properties?.parcel_id??'').trim();
+            const map=()=>window.__pelakyabMap;
+            let layerGroup=null,lastReport=[];
+            function attach(){
+              const assistant=byId('pelakyab-intelligent-assistant');
+              if(!assistant||assistant.dataset.attached)return;
+              const host=document.querySelector('.panel')||document.querySelector('#pelakyab-unified-search')?.parentElement||document.body;
+              const search=byId('pelakyab-unified-search');
+              if(search&&search.parentElement===host)search.insertAdjacentElement('afterend',assistant);else host.appendChild(assistant);
+              assistant.dataset.attached='1';
+            }
+            function summarize(){
+              const rows=data(),missing=rows.filter(x=>!codeOf(x)),zx=rows.filter(x=>/^zx$/i.test(codeOf(x))||/^zx[-_]/i.test(codeOf(x)));
+              return {total:rows.length,missing,zx,identified:rows.length-missing.length-zx.length};
+            }
+            function report(){
+              const r=summarize();lastReport=[...r.missing.map(x=>({status:'فاقد شناسه',code:'',name:x.label||x.name||''})),...r.zx.map(x=>({status:'کد ZX',code:codeOf(x),name:x.label||x.name||''}))];
+              say('گزارش بانک مکانی\nتعداد کل عوارض: '+r.total+'\nدارای شناسه معمولی: '+r.identified+'\nفاقد شناسه: '+r.missing.length+'\nدارای کد ZX: '+r.zx.length+'\n\nاین گزارش فقط بر اساس داده بارگذاری‌شده تهیه شده است.');
+              return r;
+            }
+            function focusFeature(x){
+              const m=map();if(!m){say('نقشه هنوز آماده نیست.');return;}
+              if(layerGroup){m.removeLayer(layerGroup);layerGroup=null;}
+              if(x.geometry&&window.L){layerGroup=L.geoJSON({type:'Feature',geometry:x.geometry,properties:x.properties||{}} ,{style:{color:'#e04b35',weight:4,fillOpacity:.18}}).addTo(m);const b=layerGroup.getBounds();if(b&&b.isValid())m.fitBounds(b,{padding:[28,28],maxZoom:19});}
+              else if(x.lat!=null&&x.lon!=null)m.setView([Number(x.lat),Number(x.lon)],18);
+              else say('شناسه پیدا شد، اما هندسه مکانی این رکورد در بانک موجود نیست.');
+            }
+            function runCommand(raw){
+              const q=norm(raw);if(!q){say('لطفاً یک فرمان وارد کنید.');return;}
+              const low=q.toLowerCase(),rows=data();
+              if(/گزارش|وضعیت|آمار|فاقد|بدون شناسه|zx/i.test(low)){
+                const r=report();
+                if(/فاقد|بدون شناسه/i.test(low))say('موارد فاقد شناسه: '+r.missing.length+' مورد. برای دریافت فهرست، خروجی CSV را بزنید.');
+                else if(/zx/i.test(low))say('موارد دارای کد ZX: '+r.zx.length+' مورد. برای دریافت فهرست، خروجی CSV را بزنید.');
+                return;
+              }
+              if(/کل محدوده|همه محدوده|نمایش همه|zoom all/i.test(low)){
+                const m=map();if(!m){say('نقشه آماده نیست.');return;}
+                if(window.PelakYabGeoLayer&&window.PelakYabGeoLayer.getBounds){m.fitBounds(window.PelakYabGeoLayer.getBounds());say('کل محدوده داده بارگذاری‌شده نمایش داده شد.');}
+                else say('لایه هندسی بارگذاری‌شده‌ای برای نمایش وجود ندارد.');
+                return;
+              }
+              const digits=q.match(/[0-9]+(?:[-/][0-9]+)*/);
+              if(digits){
+                const wanted=digits[0],found=rows.filter(x=>codeOf(x)===wanted);
+                if(found.length){focusFeature(found[0]);say('پلاک '+wanted+' پیدا شد. تعداد رکوردهای منطبق: '+found.length);return;}
+                say('پلاک '+wanted+' در داده‌های بارگذاری‌شده پیدا نشد. ابتدا بانک GeoJSON یا CSV همان محدوده را وارد کنید.');return;
+              }
+              say('فرمان دریافت شد، اما برای اجرای آن باید داده مکانی بارگذاری شده باشد. فرمان‌های قابل اجرا: پیدا کردن پلاک، گزارش ZX، گزارش فاقد شناسه، نمایش کل محدوده.');
+            }
+            function parseCSV(text){
+              const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean);if(lines.length<2)return [];
+              const split=line=>{const a=[];let v='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&q){v+='"';i++;}else if(c==='"')q=!q;else if((c===','||c===';')&&!q){a.push(v.trim());v='';}else v+=c;}a.push(v.trim());return a;};
+              const headers=split(lines[0]);return lines.slice(1).map(line=>{const vals=split(line),o={};headers.forEach((h,i)=>o[h]=vals[i]??'');return o;});
+            }
+            function loadFeatures(features){
+              const clean=features.filter(f=>f&&f.type==='Feature').map(f=>({code:String(f.properties?.code??f.properties?.pelak??f.properties?.parcel_id??f.properties?.PLAK??''),properties:f.properties||{},geometry:f.geometry,label:String(f.properties?.name??f.properties?.address??'')})); 
+              window.PelakYabParcelIndex=clean;
+              const m=map();if(m&&window.L){if(window.PelakYabGeoLayer)m.removeLayer(window.PelakYabGeoLayer);window.PelakYabGeoLayer=L.geoJSON({type:'FeatureCollection',features:features},{style:{color:'#2677b8',weight:1.5,fillOpacity:.08}}).addTo(m);const b=window.PelakYabGeoLayer.getBounds();if(b&&b.isValid())m.fitBounds(b,{padding:[20,20],maxZoom:17});}
+              const r=report();say('فایل GeoJSON بارگذاری شد.\nعوارض: '+r.total+'\nفاقد شناسه: '+r.missing.length+'\nکد ZX: '+r.zx.length+'\nاکنون می‌توانید پلاک را جست‌وجو کنید.');
+            }
+            byId('pelakyab-assistant-toggle').addEventListener('click',()=>{const body=byId('pelakyab-assistant-body');body.hidden=!body.hidden;byId('pelakyab-assistant-toggle').textContent=body.hidden?'باز کردن':'بستن';});
+            byId('pelakyab-assistant-run').addEventListener('click',()=>runCommand(byId('pelakyab-assistant-command').value));
+            byId('pelakyab-assistant-command').addEventListener('keydown',e=>{if(e.key==='Enter')runCommand(e.target.value);});
+            byId('pelakyab-assistant-report').addEventListener('click',report);
+            byId('pelakyab-assistant-zoom').addEventListener('click',()=>runCommand('نمایش کل محدوده'));
+            byId('pelakyab-assistant-file').addEventListener('click',()=>byId('pelakyab-assistant-upload').click());
+            byId('pelakyab-assistant-upload').addEventListener('change',async e=>{
+              const file=e.target.files?.[0];if(!file)return;
+              if(file.name.toLowerCase().endsWith('.dgn')){say('فایل DGN انتخاب شد. نسخه فعلی هنوز موتور خواندن مستقیم DGN ندارد. لطفاً در MicroStation یا QGIS آن را به GeoJSON تبدیل و سپس بارگذاری کنید.');return;}
+              try{const text=await file.text();if(file.name.toLowerCase().endsWith('.csv')){const rows=parseCSV(text);window.PelakYabParcelIndex=rows.map(x=>({code:String(x.code??x.pelak??x.parcel_id??x['شماره پلاک']??x['کد پلاک']??''),properties:x,label:String(x.name??x.address??'')}));const r=report();say('فایل CSV بارگذاری شد.\nرکوردها: '+r.total+'\nفاقد شناسه: '+r.missing.length+'\nکد ZX: '+r.zx.length+'\nبرای نمایش روی نقشه، CSV باید ستون مختصات یا هندسه داشته باشد.');}
+              else{const json=JSON.parse(text);const features=json.type==='FeatureCollection'?json.features:json.type==='Feature'?[json]:[];if(!features.length)throw Error('GeoJSON Feature یا FeatureCollection لازم است');loadFeatures(features);}
+              }catch(err){say('خواندن فایل ناموفق بود. ساختار GeoJSON یا CSV را بررسی کنید.');}
+              e.target.value='';
+            });
+            byId('pelakyab-assistant-export').addEventListener('click',()=>{
+              if(!lastReport.length)report();const csv='status,code,name\n'+lastReport.map(x=>[x.status,x.code,x.name].map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+              const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='PelakYab_Cadastre_Report.csv';a.click();URL.revokeObjectURL(url);
+            });
+            byId('pelakyab-assistant-mic').addEventListener('click',()=>{
+              const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){say('تشخیص گفتار در این مرورگر پشتیبانی نمی‌شود. از ورود متن استفاده کنید.');return;}
+              const rec=new SR();rec.lang='fa-IR';rec.interimResults=false;rec.maxAlternatives=1;
+              rec.onstart=()=>say('در حال شنیدن فرمان شما...');rec.onerror=()=>say('دسترسی میکروفون داده نشد یا تشخیص گفتار ناموفق بود.');
+              rec.onresult=e=>{const t=e.results[0][0].transcript;byId('pelakyab-assistant-command').value=t;runCommand(t);};rec.start();
+            });
+            attach();if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',attach);else setTimeout(attach,0);
+          })();
+          </script>
+          """
+              s=s.replace('</body>',block+'\n</body>',1)
+              p.write_text(s,encoding='utf-8')
+          print('Experimental assistant panel added without replacing the existing map or search UI.')
+          PY
       - name: Build APK
         run: |
           set -e

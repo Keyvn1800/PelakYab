@@ -475,6 +475,121 @@ jobs:
               p.write_text(s,encoding='utf-8')
           print('Experimental assistant panel added without replacing the existing map or search UI.')
           PY
+      - name: Show registered parcel when map selection or GPS enters a property
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path(os.environ['PROJECT_DIR'])/'app/src/main/assets/index.html'
+          s=p.read_text(encoding='utf-8')
+          if 'pelakyab-parcel-entry-detection' not in s:
+              block=r"""
+          <style id="pelakyab-parcel-entry-style">
+          #pelakyab-parcel-entry{direction:rtl;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:7px 0 2px;padding:8px 10px;border:1px solid #cbd9e8;border-radius:10px;background:#f4f8fc;color:#17324b;font:12px inherit;line-height:1.7}
+          #pelakyab-parcel-entry .pe-main{flex:1;min-width:150px}
+          #pelakyab-parcel-entry .pe-code{font-size:14px;font-weight:800;color:#075b9a}
+          #pelakyab-parcel-entry .pe-detail{font-size:11px;color:#52677b}
+          #pelakyab-parcel-entry button{border:0;border-radius:8px;padding:7px 9px;background:#1769aa;color:#fff;font:inherit;font-weight:700}
+          #pelakyab-parcel-entry.pe-found{border-color:#6aa7d8;background:#edf7ff}
+          </style>
+          <div id="pelakyab-parcel-entry" role="status" aria-live="polite">
+            <div class="pe-main"><div class="pe-code" id="pelakyab-parcel-entry-code">پلاک ثبتی: هنوز ملکی انتخاب نشده</div><div class="pe-detail" id="pelakyab-parcel-entry-detail">روی محدوده ملک بزنید یا ردیابی موقعیت را فعال کنید.</div></div>
+            <button type="button" id="pelakyab-parcel-entry-track">ردیابی موقعیت</button>
+          </div>
+          <script id="pelakyab-parcel-entry-detection">
+          (function(){
+            const byId=id=>document.getElementById(id);
+            let watchId=null,lastKey='',activeLayer=null;
+            const map=()=>window.__pelakyabMap;
+            function norm(v){return String(v??'').trim();}
+            function codeOf(f){
+              const p=f?.properties||{};
+              const keys=['code','pelak','parcel_id','PLAK','plak','parcel','registration_number','registration_no','shomare_plak','شماره پلاک','شماره‌پلاک','پلاک ثبتی','پلاک','کد پلاک','شناسه پلاک'];
+              for(const k of keys){const v=f?.[k]??p[k];if(v!==undefined&&v!==null&&norm(v)!=='')return norm(v);}
+              return '';
+            }
+            function pointInRing(pt,ring){
+              let inside=false;
+              for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+                const xi=ring[i][0],yi=ring[i][1],xj=ring[j][0],yj=ring[j][1];
+                const crosses=((yi>pt[1])!==(yj>pt[1]))&&(pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi+Number.EPSILON)+xi);
+                if(crosses)inside=!inside;
+              }
+              return inside;
+            }
+            function inPolygon(pt,rings){if(!rings?.length||!pointInRing(pt,rings[0]))return false;for(let i=1;i<rings.length;i++)if(pointInRing(pt,rings[i]))return false;return true;}
+            function inGeometry(pt,g){
+              if(!g)return false;
+              if(g.type==='Polygon')return inPolygon(pt,g.coordinates);
+              if(g.type==='MultiPolygon')return g.coordinates.some(poly=>inPolygon(pt,poly));
+              if(g.type==='GeometryCollection')return (g.geometries||[]).some(x=>inGeometry(pt,x));
+              return false;
+            }
+            function getFeatures(){
+              const idx=window.PelakYabParcelIndex;
+              if(Array.isArray(idx)&&idx.length)return idx.map(x=>({feature:x,geometry:x.geometry,properties:x.properties||x}));
+              const layer=window.PelakYabGeoLayer;
+              const out=[];
+              if(layer&&layer.eachLayer)layer.eachLayer(l=>{if(l.feature)out.push({feature:l.feature,geometry:l.feature.geometry,properties:l.feature.properties||{}});});
+              return out;
+            }
+            function show(item,source){
+              const code=codeOf(item.feature)||'ZX / فاقد پلاک ثبتی';
+              const name=norm(item.properties?.name||item.properties?.address||item.feature?.label||'');
+              const key=code+'|'+name;
+              if(key===lastKey)return;
+              lastKey=key;
+              const el=byId('pelakyab-parcel-entry');if(!el)return;
+              el.classList.add('pe-found');
+              byId('pelakyab-parcel-entry-code').textContent='پلاک ثبتی: '+code;
+              byId('pelakyab-parcel-entry-detail').textContent=(name?name+' — ':'')+(source==='gps'?'موقعیت شما داخل این محدوده است.':'محدوده ملک روی نقشه انتخاب شد.');
+              if(window.PelakYabParcelAssistantShow)window.PelakYabParcelAssistantShow(item.feature);
+            }
+            function clear(){
+              lastKey='';
+              const el=byId('pelakyab-parcel-entry');if(!el)return;
+              el.classList.remove('pe-found');
+              byId('pelakyab-parcel-entry-code').textContent='پلاک ثبتی: ملکی در این نقطه شناسایی نشد';
+              byId('pelakyab-parcel-entry-detail').textContent='نقطه انتخاب‌شده داخل هیچ‌یک از محدوده‌های دارای هندسه بارگذاری‌شده نیست.';
+            }
+            function locate(lat,lon,source){
+              const pt=[Number(lon),Number(lat)];
+              const found=getFeatures().find(x=>inGeometry(pt,x.geometry));
+              if(found)show(found,source);else if(source==='gps')clear();
+            }
+            function attach(){
+              const m=map();if(!m||!window.L){setTimeout(attach,300);return;}
+              if(!m.__pelakyabParcelClickBound){
+                m.__pelakyabParcelClickBound=true;
+                m.on('click',e=>locate(e.latlng.lat,e.latlng.lng,'map'));
+              }
+              const assistant=byId('pelakyab-intelligent-assistant');
+              const card=byId('pelakyab-parcel-entry');
+              if(assistant&&card&&card.parentElement!==assistant)assistant.insertBefore(card,assistant.querySelector('#pelakyab-assistant-body'));
+            }
+            byId('pelakyab-parcel-entry-track')?.addEventListener('click',()=>{
+              if(!navigator.geolocation){byId('pelakyab-parcel-entry-detail').textContent='این دستگاه امکان دریافت موقعیت مکانی را فراهم نمی‌کند.';return;}
+              const btn=byId('pelakyab-parcel-entry-track');
+              if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;btn.textContent='ردیابی موقعیت';byId('pelakyab-parcel-entry-detail').textContent='ردیابی موقعیت متوقف شد.';return;}
+              btn.textContent='توقف ردیابی';
+              byId('pelakyab-parcel-entry-detail').textContent='در انتظار دریافت موقعیت مکانی...';
+              watchId=navigator.geolocation.watchPosition(pos=>{
+                const lat=pos.coords.latitude,lon=pos.coords.longitude;
+                locate(lat,lon,'gps');
+              },err=>{
+                byId('pelakyab-parcel-entry-detail').textContent='دریافت موقعیت ناموفق بود؛ مجوز مکان‌یابی و GPS را بررسی کنید.';
+                if(watchId!==null)navigator.geolocation.clearWatch(watchId);watchId=null;btn.textContent='ردیابی موقعیت';
+              },{enableHighAccuracy:true,maximumAge:3000,timeout:15000});
+            });
+            if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',attach);else attach();
+            const observer=new MutationObserver(attach);observer.observe(document.documentElement,{childList:true,subtree:true});
+          })();
+          </script>
+          """
+              s=s.replace('</body>',block+'\n</body>',1)
+              p.write_text(s,encoding='utf-8')
+          print('Parcel identification on map click and GPS boundary entry injected.')
+          PY
       - name: Build APK
         run: |
           set -e

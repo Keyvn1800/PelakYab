@@ -590,6 +590,68 @@ jobs:
               p.write_text(s,encoding='utf-8')
           print('Parcel identification on map click and GPS boundary entry injected.')
           PY
+      - name: Design assistant action buttons
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path(os.environ['PROJECT_DIR'])/'app/src/main/assets/index.html'
+          s=p.read_text(encoding='utf-8')
+          if 'pelakyab-assistant-button-design' not in s:
+              block=r"""
+          <style id="pelakyab-assistant-button-design">
+          #pelakyab-intelligent-assistant .pa-quick-title{font-size:11px;font-weight:800;color:#52677b;margin:11px 1px 6px}
+          #pelakyab-intelligent-assistant .pa-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0 0 8px}
+          #pelakyab-intelligent-assistant .pa-action{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:44px;padding:8px 10px!important;border:1px solid #d5e0eb!important;border-radius:11px!important;background:#fff!important;color:#193b59!important;box-shadow:0 1px 3px #18324b12;font-size:12px!important;text-align:right}
+          #pelakyab-intelligent-assistant .pa-action .pa-ico{display:inline-flex;align-items:center;justify-content:center;flex:0 0 27px;width:27px;height:27px;border-radius:8px;background:#e8f2fb;font-size:16px}
+          #pelakyab-intelligent-assistant .pa-action.pa-primary{background:#1769aa!important;border-color:#1769aa!important;color:#fff!important}
+          #pelakyab-intelligent-assistant .pa-action.pa-primary .pa-ico{background:#ffffff26}
+          #pelakyab-intelligent-assistant .pa-action.pa-warn .pa-ico{background:#fff0df}
+          #pelakyab-intelligent-assistant .pa-action:active{transform:scale(.98)}
+          #pelakyab-assistant-tools{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px!important}
+          #pelakyab-assistant-tools button{min-height:40px;border:1px solid #d5e0eb!important;border-radius:10px!important;background:#edf3f8!important;color:#24435e!important;font-size:11px!important}
+          @media(min-width:520px){#pelakyab-intelligent-assistant .pa-quick-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+          </style>
+          <script id="pelakyab-assistant-button-design">
+          (function(){
+            function setup(){
+              const root=document.getElementById('pelakyab-intelligent-assistant');
+              const body=document.getElementById('pelakyab-assistant-body');
+              if(!root||!body||root.dataset.buttonsDesigned)return;
+              const row=body.querySelector('.pa-row');
+              if(!row)return;
+              const grid=document.createElement('div');
+              grid.innerHTML='<div class="pa-quick-title">دسترسی سریع</div><div class="pa-quick-grid">'+
+                '<button type="button" class="pa-action pa-primary" id="pa-btn-find"><span class="pa-ico">⌕</span><span>جست‌وجوی پلاک</span></button>'+
+                '<button type="button" class="pa-action" id="pa-btn-location"><span class="pa-ico">◎</span><span>موقعیت من</span></button>'+
+                '<button type="button" class="pa-action" id="pa-btn-voice"><span class="pa-ico">🎙</span><span>فرمان صوتی</span></button>'+
+                '<button type="button" class="pa-action" id="pa-btn-upload"><span class="pa-ico">▤</span><span>بارگذاری نقشه/بانک</span></button>'+
+                '<button type="button" class="pa-action pa-warn" id="pa-btn-zx"><span class="pa-ico">⚑</span><span>گزارش پلاک‌های ZX</span></button>'+
+                '<button type="button" class="pa-action" id="pa-btn-missing"><span class="pa-ico">؟</span><span>فاقد پلاک ثبتی</span></button>'+
+                '<button type="button" class="pa-action" id="pa-btn-extent"><span class="pa-ico">▧</span><span>نمایش کل محدوده</span></button>'+
+                '<button type="button" class="pa-action" id="pa-btn-export"><span class="pa-ico">⇩</span><span>دریافت خروجی</span></button>'+
+                '</div>';
+              row.insertAdjacentElement('afterend',grid);
+              const click=(id,target)=>document.getElementById(id)?.addEventListener('click',target);
+              click('pa-btn-find',()=>{const input=document.getElementById('pelakyab-assistant-command');input?.focus();input?.scrollIntoView({behavior:'smooth',block:'center'});});
+              click('pa-btn-location',()=>document.getElementById('pelakyab-parcel-entry-track')?.click());
+              click('pa-btn-voice',()=>document.getElementById('pelakyab-assistant-mic')?.click());
+              click('pa-btn-upload',()=>document.getElementById('pelakyab-assistant-file')?.click());
+              click('pa-btn-zx',()=>{const input=document.getElementById('pelakyab-assistant-command');if(input)input.value='گزارش ZX';document.getElementById('pelakyab-assistant-run')?.click();});
+              click('pa-btn-missing',()=>{const input=document.getElementById('pelakyab-assistant-command');if(input)input.value='گزارش فاقد شناسه';document.getElementById('pelakyab-assistant-run')?.click();});
+              click('pa-btn-extent',()=>document.getElementById('pelakyab-assistant-zoom')?.click());
+              click('pa-btn-export',()=>document.getElementById('pelakyab-assistant-export')?.click());
+              root.dataset.buttonsDesigned='1';
+            }
+            if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup);else setup();
+            new MutationObserver(setup).observe(document.documentElement,{childList:true,subtree:true});
+          })();
+          </script>
+          """
+              s=s.replace('</body>',block+'\n</body>',1)
+              p.write_text(s,encoding='utf-8')
+          print('Assistant quick-action buttons designed and wired.')
+          PY
       - name: Build APK
         run: |
           set -e
